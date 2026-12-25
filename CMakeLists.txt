@@ -19,5 +19,8 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+add_library(lob src/order_book.cpp)
+target_include_directories(lob PUBLIC ${PROJECT_SOURCE_DIR}/include)
+
 enable_testing()
 add_subdirectory(tests)
