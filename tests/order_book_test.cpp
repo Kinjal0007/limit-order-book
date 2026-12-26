@@ -126,3 +126,46 @@ TEST(OrderBookRestingTest, CrossingLimitOrderIsRejectedUntilMatchingExists) {
 }
 
 }  // namespace
+
+namespace {
+
+TEST(OrderBookQueryTest, EmptyBookReturnsSentinel) {
+  lob::OrderBook book(config());
+  EXPECT_EQ(book.best_bid(), std::nullopt);
+  EXPECT_EQ(book.best_ask(), std::nullopt);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 50), 0u);
+  EXPECT_EQ(book.qty_at(lob::Side::Sell, 50), 0u);
+}
+
+TEST(OrderBookQueryTest, BestPricesAndQuantityAfterAdds) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 2);
+  book.add(2, lob::Side::Buy, lob::OrderType::Limit, 55, 3);
+  book.add(3, lob::Side::Buy, lob::OrderType::Limit, 55, 4);
+  book.add(4, lob::Side::Sell, lob::OrderType::Limit, 70, 6);
+  book.add(5, lob::Side::Sell, lob::OrderType::Limit, 65, 1);
+
+  EXPECT_EQ(book.best_bid(), 55);
+  EXPECT_EQ(book.best_ask(), 65);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 55), 7u);  // two orders at the level
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 50), 2u);
+  EXPECT_EQ(book.qty_at(lob::Side::Sell, 70), 6u);
+  EXPECT_EQ(book.qty_at(lob::Side::Sell, 65), 1u);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 65), 0u);  // no bids at an ask price
+}
+
+// Needs #9 (cancel) to empty the top level.
+TEST(OrderBookQueryTest, DISABLED_BestMovesToNextLevelWhenTopEmpties) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 2);
+  book.add(2, lob::Side::Buy, lob::OrderType::Limit, 55, 3);
+  book.add(3, lob::Side::Sell, lob::OrderType::Limit, 65, 1);
+  book.add(4, lob::Side::Sell, lob::OrderType::Limit, 70, 1);
+
+  EXPECT_TRUE(book.cancel(2));
+  EXPECT_EQ(book.best_bid(), 50);
+  EXPECT_TRUE(book.cancel(3));
+  EXPECT_EQ(book.best_ask(), 70);
+}
+
+}  // namespace
