@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(modify_test modify_test.cpp)
+target_link_libraries(modify_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(modify_test)
+
 add_executable(cancel_test cancel_test.cpp)
 target_link_libraries(cancel_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(cancel_test)

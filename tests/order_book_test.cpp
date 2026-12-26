@@ -55,6 +55,7 @@ TEST(OrderBookTest, CancelOnEmptyBookReturnsFalse) {
 
 TEST(OrderBookTest, ModifyRejectsPriceOutsideRange) {
   lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
   EXPECT_EQ(book.modify(1, 200, 5).status, lob::Status::InvalidPrice);
 }
 

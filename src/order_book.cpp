@@ -115,12 +115,30 @@ bool OrderBook::cancel(OrderId id) {
   return true;
 }
 
-AddResult OrderBook::modify(OrderId /*id*/, Price new_price, Qty /*new_qty*/) {
-  // Stub: validates the price only. Implemented in #10.
+AddResult OrderBook::modify(OrderId id, Price new_price, Qty new_qty) {
   AddResult result;
-  if (!price_in_range(new_price)) {
+
+  auto it = orders_.find(id);
+  if (it == orders_.end()) {
+    result.status = Status::NotFound;
+  } else if (!price_in_range(new_price)) {
     result.status = Status::InvalidPrice;
+  } else if (new_qty == 0) {
+    result.status = Status::InvalidQuantity;
+  } else {
+    Order& order = it->second;
+    if (new_price == order.price && new_qty <= order.remaining) {
+      // Size decrease at the same price keeps queue position.
+      order.level->reduce(&order, order.remaining - new_qty);
+    } else {
+      // A reprice or size increase loses priority: cancel, then re-add at the tail.
+      // add() matches the order if the new price crosses the book.
+      const Side side = order.side;
+      cancel(id);  // order is invalid after this
+      return add(id, side, OrderType::Limit, new_price, new_qty);
+    }
   }
+
   assert((check_invariants(), true));
   return result;
 }
