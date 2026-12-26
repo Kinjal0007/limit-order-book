@@ -57,6 +57,16 @@ class OrderBook {
   const Order* find(OrderId id) const;
   const PriceLevel* level_at(Side side, Price price) const;
 
+  // Venue replay. These apply decisions the venue has already made and never
+  // match. Each returns false and changes nothing when the order is unknown or
+  // the request is invalid, so a gap in the feed cannot corrupt the book.
+  // add_resting also refuses an order that would cross the book.
+  bool add_resting(OrderId id, Side side, Price price, Qty size);
+  bool reduce(OrderId id, Qty by);      // removes the order if `by` reaches its size
+  bool set_size(OrderId id, Qty size);  // sets the remaining size; zero removes the order
+  bool remove(OrderId id);              // same as cancel
+  void clear();                         // empties the book, for re-seeding after a gap
+
  private:
   bool price_in_range(Price price) const;
   void check_invariants() const;  // called in debug builds only

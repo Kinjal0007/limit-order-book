@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(replay_test replay_test.cpp)
+target_link_libraries(replay_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(replay_test)
+
 add_executable(order_event_test order_event_test.cpp)
 target_link_libraries(order_event_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(order_event_test)
