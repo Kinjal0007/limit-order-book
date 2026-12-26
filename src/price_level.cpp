@@ -41,4 +41,13 @@ void PriceLevel::remove(Order* order) {
   order->level = nullptr;
 }
 
+void PriceLevel::reduce(Order* order, Qty by) {
+  assert(order != nullptr);
+  assert(order->level == this);
+  assert(by <= order->remaining);
+
+  order->remaining -= by;
+  total_qty -= by;
+}
+
 }  // namespace lob

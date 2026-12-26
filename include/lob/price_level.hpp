@@ -20,6 +20,10 @@ struct PriceLevel {
   // Unlinks an order that is in this level, in O(1). Clears its links and level.
   void remove(Order* order);
 
+  // Reduces an order's remaining quantity (a partial fill) and keeps total_qty
+  // in step. The order stays queued; the caller removes it when it is fully filled.
+  void reduce(Order* order, Qty by);
+
   bool empty() const { return head == nullptr; }
   Order* front() const { return head; }  // oldest order, next to match
 };

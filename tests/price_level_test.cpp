@@ -116,4 +116,28 @@ TEST(PriceLevelTest, AppendAfterEmptyingWorks) {
   EXPECT_EQ(level.total_qty, 3u);
 }
 
+TEST(PriceLevelTest, ReduceKeepsTotalInStep) {
+  lob::PriceLevel level;
+  lob::Order a = make_order(1, 5), b = make_order(2, 3);
+  level.append(&a);
+  level.append(&b);
+
+  level.reduce(&a, 2);  // partial fill of the head
+  EXPECT_EQ(a.remaining, 3u);
+  EXPECT_EQ(level.total_qty, 6u);
+  EXPECT_EQ(ids_in_order(level), (std::vector<lob::OrderId>{1, 2}));
+}
+
+TEST(PriceLevelTest, RemoveAfterReduceSubtractsOnlyRemaining) {
+  lob::PriceLevel level;
+  lob::Order a = make_order(1, 5), b = make_order(2, 3);
+  level.append(&a);
+  level.append(&b);
+
+  level.reduce(&a, 4);  // a now has 1 left
+  level.remove(&a);
+  EXPECT_EQ(level.total_qty, 3u);
+  EXPECT_EQ(ids_in_order(level), (std::vector<lob::OrderId>{2}));
+}
+
 }  // namespace
