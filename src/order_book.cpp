@@ -172,6 +172,61 @@ const PriceLevel* OrderBook::level_at(Side side, Price price) const {
   return it == asks_.end() ? nullptr : &it->second;
 }
 
+bool OrderBook::add_resting(OrderId id, Side side, Price price, Qty size) {
+  if (!price_in_range(price) || size == 0 || orders_.contains(id)) return false;
+
+  const bool crosses = (side == Side::Buy) ? (!asks_.empty() && price >= asks_.begin()->first)
+                                           : (!bids_.empty() && price <= bids_.begin()->first);
+  if (crosses) return false;
+
+  auto [it, inserted] = orders_.emplace(
+      id, Order{.id = id, .side = side, .type = OrderType::Limit, .price = price, .remaining = size});
+  assert(inserted);
+  Order& order = it->second;
+
+  PriceLevel& level = (side == Side::Buy) ? bids_[price] : asks_[price];
+  level.price = price;
+  level.append(&order);
+
+  assert((check_invariants(), true));
+  return true;
+}
+
+bool OrderBook::reduce(OrderId id, Qty by) {
+  auto it = orders_.find(id);
+  if (it == orders_.end()) return false;
+
+  Order& order = it->second;
+  if (by >= order.remaining) return remove(id);
+
+  order.level->reduce(&order, by);
+  assert((check_invariants(), true));
+  return true;
+}
+
+bool OrderBook::set_size(OrderId id, Qty size) {
+  auto it = orders_.find(id);
+  if (it == orders_.end()) return false;
+  if (size == 0) return remove(id);
+
+  Order& order = it->second;
+  order.level->set_remaining(&order, size);
+  assert((check_invariants(), true));
+  return true;
+}
+
+bool OrderBook::remove(OrderId id) {
+  if (!orders_.contains(id)) return false;
+  return cancel(id);
+}
+
+void OrderBook::clear() {
+  bids_.clear();
+  asks_.clear();
+  orders_.clear();
+  assert((check_invariants(), true));
+}
+
 bool OrderBook::price_in_range(Price price) const {
   return price >= config_.min_price && price <= config_.max_price;
 }

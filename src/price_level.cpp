@@ -50,4 +50,13 @@ void PriceLevel::reduce(Order* order, Qty by) {
   total_qty -= by;
 }
 
+void PriceLevel::set_remaining(Order* order, Qty qty) {
+  assert(order != nullptr);
+  assert(order->level == this);
+
+  total_qty -= order->remaining;
+  total_qty += qty;
+  order->remaining = qty;
+}
+
 }  // namespace lob

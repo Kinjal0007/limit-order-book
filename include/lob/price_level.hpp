@@ -24,6 +24,10 @@ struct PriceLevel {
   // in step. The order stays queued; the caller removes it when it is fully filled.
   void reduce(Order* order, Qty by);
 
+  // Sets an order's remaining quantity outright, in either direction, keeping
+  // total_qty in step. Used by venue replay, where a change can set any size.
+  void set_remaining(Order* order, Qty qty);
+
   bool empty() const { return head == nullptr; }
   Order* front() const { return head; }  // oldest order, next to match
 };
