@@ -75,18 +75,18 @@ TEST(InvariantTest, SharesConservedAcrossMatch) {
   EXPECT_EQ(book.qty_at(lob::Side::Sell, 50), 0u);  // aggressor fully filled, never rests
 }
 
-// Invariant 4: every resting id is reachable, and cancelled or filled ids are gone. Needs #6, #9.
-TEST(InvariantTest, DISABLED_LookupMatchesLiveOrders) {
+// Invariant 4: every resting id is reachable, and cancelled or filled ids are gone. Enabled by #9.
+// Enabled by #9. The modify NotFound check is added in #10.
+TEST(InvariantTest, LookupMatchesLiveOrders) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
   EXPECT_TRUE(book.cancel(1));
   EXPECT_FALSE(book.cancel(1));  // already gone
-  EXPECT_EQ(book.modify(1, 60, 5).status, lob::Status::NotFound);
   EXPECT_FALSE(book.cancel(999));  // never existed
 }
 
-// Invariant 5: a level with zero quantity never remains as the best price. Needs #7, #8, #9.
-TEST(InvariantTest, DISABLED_EmptiedLevelIsNotBest) {
+// Invariant 5: a level with zero quantity never remains as the best price. Enabled by #9.
+TEST(InvariantTest, EmptiedLevelIsNotBest) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 1);
   book.add(2, lob::Side::Buy, lob::OrderType::Limit, 55, 1);
@@ -95,8 +95,8 @@ TEST(InvariantTest, DISABLED_EmptiedLevelIsNotBest) {
   expect_best_has_quantity(book);
 }
 
-// Invariant 6: tracked best prices equal the real best, or nullopt when empty. Needs #7.
-TEST(InvariantTest, DISABLED_BestPricesTrackRealLevels) {
+// Invariant 6: tracked best prices equal the real best, or nullopt when empty. Enabled by #9.
+TEST(InvariantTest, BestPricesTrackRealLevels) {
   lob::OrderBook book(config());
   EXPECT_EQ(book.best_bid(), std::nullopt);
   EXPECT_EQ(book.best_ask(), std::nullopt);

@@ -144,8 +144,7 @@ TEST(OrderBookQueryTest, BestPricesAndQuantityAfterAdds) {
   EXPECT_EQ(book.qty_at(lob::Side::Buy, 65), 0u);  // no bids at an ask price
 }
 
-// Needs #9 (cancel) to empty the top level.
-TEST(OrderBookQueryTest, DISABLED_BestMovesToNextLevelWhenTopEmpties) {
+TEST(OrderBookQueryTest, BestMovesToNextLevelWhenTopEmpties) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 2);
   book.add(2, lob::Side::Buy, lob::OrderType::Limit, 55, 3);
