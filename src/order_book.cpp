@@ -87,10 +87,32 @@ AddResult OrderBook::add(OrderId id, Side side, OrderType type,
   return result;
 }
 
-bool OrderBook::cancel(OrderId /*id*/) {
-  // Stub: removal is implemented in #9.
+bool OrderBook::cancel(OrderId id) {
+  auto it = orders_.find(id);
+  if (it == orders_.end()) {
+    assert((check_invariants(), true));
+    return false;
+  }
+
+  Order& order = it->second;
+  PriceLevel* level = order.level;
+  const Price price = order.price;
+  const Side side = order.side;
+
+  level->remove(&order);
+  orders_.erase(it);  // order is invalid after this
+
+  // Drop the level once it is empty, so it can never be reported as best.
+  if (level->empty()) {
+    if (side == Side::Buy) {
+      bids_.erase(price);
+    } else {
+      asks_.erase(price);
+    }
+  }
+
   assert((check_invariants(), true));
-  return false;
+  return true;
 }
 
 AddResult OrderBook::modify(OrderId /*id*/, Price new_price, Qty /*new_qty*/) {
