@@ -26,11 +26,10 @@ enum class Status {
   InvalidQuantity,  // zero quantity
   DuplicateId,      // id already resting in the book
   NotFound,         // modify target does not exist
-  CrossesBook,      // would match; rejected until matching lands in #8
 };
 
 // Returned by add() and modify(). Trades are returned by value and print at
-// the resting order's price.
+// the resting order's price, in the order they happened.
 struct AddResult {
   Status status = Status::Accepted;
   std::vector<Trade> trades;
@@ -45,6 +44,7 @@ class OrderBook {
   OrderBook& operator=(const OrderBook&) = delete;
 
   // A limit order requires a price. A market order takes no price (std::nullopt).
+  // A limit order's unfilled remainder rests; a market order's unfilled remainder is dropped.
   AddResult add(OrderId id, Side side, OrderType type, std::optional<Price> price, Qty qty);
   bool cancel(OrderId id);  // true if an order was removed
   AddResult modify(OrderId id, Price new_price, Qty new_qty);

@@ -34,6 +34,8 @@ struct Trade {
   OrderId resting_id = 0;
   Price price = 0;
   Qty quantity = 0;
+
+  bool operator==(const Trade&) const = default;
 };
 
 }  // namespace lob

@@ -115,16 +115,6 @@ TEST(OrderBookRestingTest, ZeroQuantityIsRejected) {
   EXPECT_EQ(book.find(1), nullptr);
 }
 
-TEST(OrderBookRestingTest, CrossingLimitOrderIsRejectedUntilMatchingExists) {
-  lob::OrderBook book(config());
-  book.add(1, lob::Side::Sell, lob::OrderType::Limit, 60, 5);
-
-  EXPECT_EQ(book.add(2, lob::Side::Buy, lob::OrderType::Limit, 60, 5).status,
-            lob::Status::CrossesBook);
-  EXPECT_EQ(book.find(2), nullptr);
-  EXPECT_EQ(book.qty_at(lob::Side::Sell, 60), 5u);
-}
-
 }  // namespace
 
 namespace {
