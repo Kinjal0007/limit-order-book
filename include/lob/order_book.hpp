@@ -8,16 +8,17 @@
 
 namespace lob {
 
-// Configured when the book is created. See docs/decisions/0001-price-representation.md.
+// Required when the book is created. There are no defaults, so the range is
+// always stated explicitly. See docs/decisions/0001-price-representation.md.
 struct BookConfig {
-  std::int64_t tick_size = 1;  // smallest quote unit per tick (informational to the engine)
-  Price min_price = 1;         // placeholder default, to be reviewed
-  Price max_price = 1'000'000; // placeholder default, to be reviewed
+  std::int64_t tick_size;  // smallest quote unit per tick (informational to the engine)
+  Price min_price;         // inclusive lower bound, in ticks
+  Price max_price;         // inclusive upper bound, in ticks
 };
 
 enum class Status {
   Accepted,
-  InvalidPrice,     // outside [min_price, max_price]; the book is unchanged
+  InvalidPrice,     // out of range, or a price that does not match the order type
   InvalidQuantity,  // zero quantity
   DuplicateId,      // id already resting in the book
   NotFound,         // modify target does not exist
@@ -34,7 +35,8 @@ class OrderBook {
  public:
   explicit OrderBook(BookConfig config);
 
-  AddResult add(OrderId id, Side side, OrderType type, Price price, Qty qty);
+  // A limit order requires a price. A market order takes no price (std::nullopt).
+  AddResult add(OrderId id, Side side, OrderType type, std::optional<Price> price, Qty qty);
   bool cancel(OrderId id);  // true if an order was removed
   AddResult modify(OrderId id, Price new_price, Qty new_qty);
 

@@ -6,11 +6,13 @@ namespace lob {
 
 OrderBook::OrderBook(BookConfig config) : config_(config) {}
 
-AddResult OrderBook::add(OrderId /*id*/, Side /*side*/, OrderType /*type*/,
-                         Price price, Qty /*qty*/) {
+AddResult OrderBook::add(OrderId /*id*/, Side /*side*/, OrderType type,
+                         std::optional<Price> price, Qty /*qty*/) {
   // Stub: validates the price only. Resting and matching land in #6 and #8.
   AddResult result;
-  if (!price_in_range(price)) {
+  const bool priced = price.has_value();
+  const bool valid_for_type = (type == OrderType::Limit) ? priced : !priced;
+  if (!valid_for_type || (priced && !price_in_range(*price))) {
     result.status = Status::InvalidPrice;
   }
   assert((check_invariants(), true));
