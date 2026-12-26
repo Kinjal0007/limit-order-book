@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
+#include "lob/price_level.hpp"
 #include "lob/types.hpp"
 
 namespace lob {
@@ -22,6 +26,7 @@ enum class Status {
   InvalidQuantity,  // zero quantity
   DuplicateId,      // id already resting in the book
   NotFound,         // modify target does not exist
+  CrossesBook,      // would match; rejected until matching lands in #8
 };
 
 // Returned by add() and modify(). Trades are returned by value and print at
@@ -35,6 +40,10 @@ class OrderBook {
  public:
   explicit OrderBook(BookConfig config);
 
+  // The book holds pointers into its own storage, so it cannot be copied or moved.
+  OrderBook(const OrderBook&) = delete;
+  OrderBook& operator=(const OrderBook&) = delete;
+
   // A limit order requires a price. A market order takes no price (std::nullopt).
   AddResult add(OrderId id, Side side, OrderType type, std::optional<Price> price, Qty qty);
   bool cancel(OrderId id);  // true if an order was removed
@@ -44,11 +53,21 @@ class OrderBook {
   std::optional<Price> best_ask() const;
   Qty qty_at(Side side, Price price) const;
 
+  // Read-only views for inspection and tests.
+  const Order* find(OrderId id) const;
+  const PriceLevel* level_at(Side side, Price price) const;
+
  private:
   bool price_in_range(Price price) const;
   void check_invariants() const;  // called in debug builds only
 
+  using BidMap = std::map<Price, PriceLevel, std::greater<Price>>;
+  using AskMap = std::map<Price, PriceLevel>;
+
   BookConfig config_;
+  BidMap bids_;  // best (highest) bid first
+  AskMap asks_;  // best (lowest) ask first
+  std::unordered_map<OrderId, Order> orders_;  // every resting order, by id
 };
 
 }  // namespace lob

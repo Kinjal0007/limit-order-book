@@ -59,3 +59,70 @@ TEST(OrderBookTest, ModifyRejectsPriceOutsideRange) {
 }
 
 }  // namespace
+
+namespace {
+
+TEST(OrderBookRestingTest, SingleRestingOrderIsPresentAndQueryable) {
+  lob::OrderBook book(config());
+  EXPECT_EQ(book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5).status,
+            lob::Status::Accepted);
+
+  ASSERT_NE(book.find(1), nullptr);
+  EXPECT_EQ(book.find(1)->remaining, 5u);
+  EXPECT_EQ(book.best_bid(), 50);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 50), 5u);
+}
+
+TEST(OrderBookRestingTest, SamePriceKeepsFifoOrder) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 1);
+  book.add(2, lob::Side::Buy, lob::OrderType::Limit, 50, 2);
+  book.add(3, lob::Side::Buy, lob::OrderType::Limit, 50, 3);
+
+  const lob::PriceLevel* level = book.level_at(lob::Side::Buy, 50);
+  ASSERT_NE(level, nullptr);
+  EXPECT_EQ(level->front()->id, 1u);
+  EXPECT_EQ(level->tail->id, 3u);
+  EXPECT_EQ(level->total_qty, 6u);
+}
+
+TEST(OrderBookRestingTest, DifferentPricesCoexistOnEachSide) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 1);
+  book.add(2, lob::Side::Buy, lob::OrderType::Limit, 55, 2);
+  book.add(3, lob::Side::Sell, lob::OrderType::Limit, 70, 4);
+
+  EXPECT_EQ(book.best_bid(), 55);
+  EXPECT_EQ(book.best_ask(), 70);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 50), 1u);
+  EXPECT_EQ(book.qty_at(lob::Side::Sell, 70), 4u);
+}
+
+TEST(OrderBookRestingTest, DuplicateIdIsRejectedAndBookUnchanged) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
+
+  EXPECT_EQ(book.add(1, lob::Side::Buy, lob::OrderType::Limit, 60, 9).status,
+            lob::Status::DuplicateId);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 50), 5u);
+  EXPECT_EQ(book.qty_at(lob::Side::Buy, 60), 0u);
+}
+
+TEST(OrderBookRestingTest, ZeroQuantityIsRejected) {
+  lob::OrderBook book(config());
+  EXPECT_EQ(book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 0).status,
+            lob::Status::InvalidQuantity);
+  EXPECT_EQ(book.find(1), nullptr);
+}
+
+TEST(OrderBookRestingTest, CrossingLimitOrderIsRejectedUntilMatchingExists) {
+  lob::OrderBook book(config());
+  book.add(1, lob::Side::Sell, lob::OrderType::Limit, 60, 5);
+
+  EXPECT_EQ(book.add(2, lob::Side::Buy, lob::OrderType::Limit, 60, 5).status,
+            lob::Status::CrossesBook);
+  EXPECT_EQ(book.find(2), nullptr);
+  EXPECT_EQ(book.qty_at(lob::Side::Sell, 60), 5u);
+}
+
+}  // namespace
