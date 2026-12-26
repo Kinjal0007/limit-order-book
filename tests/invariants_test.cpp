@@ -76,12 +76,13 @@ TEST(InvariantTest, SharesConservedAcrossMatch) {
 }
 
 // Invariant 4: every resting id is reachable, and cancelled or filled ids are gone. Enabled by #9.
-// Enabled by #9. The modify NotFound check is added in #10.
+// Enabled by #9 and #10.
 TEST(InvariantTest, LookupMatchesLiveOrders) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
   EXPECT_TRUE(book.cancel(1));
   EXPECT_FALSE(book.cancel(1));  // already gone
+  EXPECT_EQ(book.modify(1, 60, 5).status, lob::Status::NotFound);
   EXPECT_FALSE(book.cancel(999));  // never existed
 }
 
