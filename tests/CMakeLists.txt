@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(property_test property_test.cpp)
+target_link_libraries(property_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(property_test)
+
 add_executable(scenario_test scenario_test.cpp)
 target_link_libraries(scenario_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(scenario_test)
