@@ -33,8 +33,8 @@ void expect_best_has_quantity(const lob::OrderBook& book) {
   }
 }
 
-// Invariant 1: never crossed or locked after matching settles. Needs #6 (rest) and #8 (match).
-TEST(InvariantTest, DISABLED_BookIsNeverCrossedOrLocked) {
+// Invariant 1: never crossed or locked after matching settles. Enabled by #8.
+TEST(InvariantTest, BookIsNeverCrossedOrLocked) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
   book.add(2, lob::Side::Sell, lob::OrderType::Limit, 60, 5);
@@ -48,8 +48,8 @@ TEST(InvariantTest, DISABLED_BookIsNeverCrossedOrLocked) {
   expect_not_crossed(book);
 }
 
-// Invariant 2: FIFO within a level, better prices first across levels. Needs #5, #6, #8.
-TEST(InvariantTest, DISABLED_PriceTimePriorityIsRespected) {
+// Invariant 2: FIFO within a level, better prices first across levels. Enabled by #8.
+TEST(InvariantTest, PriceTimePriorityIsRespected) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 1);  // earlier, same price
   book.add(2, lob::Side::Buy, lob::OrderType::Limit, 50, 1);  // later, same price
@@ -62,8 +62,8 @@ TEST(InvariantTest, DISABLED_PriceTimePriorityIsRespected) {
   EXPECT_EQ(result.trades[1].resting_id, 1u);
 }
 
-// Invariant 3: shares are conserved. Needs #8.
-TEST(InvariantTest, DISABLED_SharesConservedAcrossMatch) {
+// Invariant 3: shares are conserved across a match. Enabled by #8.
+TEST(InvariantTest, SharesConservedAcrossMatch) {
   lob::OrderBook book(config());
   book.add(1, lob::Side::Buy, lob::OrderType::Limit, 50, 5);
   auto result = book.add(2, lob::Side::Sell, lob::OrderType::Limit, 50, 3);

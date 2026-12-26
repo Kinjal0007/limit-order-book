@@ -1,8 +1,46 @@
 #include "lob/order_book.hpp"
 
+#include <algorithm>
 #include <cassert>
 
 namespace lob {
+
+namespace {
+
+// Fills the aggressor against the best level of one side, oldest order first.
+// Removes fully filled resting orders and erases the level once it empties.
+// Returns the aggressor quantity still unfilled.
+template <typename Levels>
+Qty fill_best_level(Levels& levels, std::unordered_map<OrderId, Order>& orders,
+                    OrderId aggressor_id, Qty remaining, std::vector<Trade>& trades) {
+  auto it = levels.begin();
+  PriceLevel& level = it->second;
+
+  while (remaining > 0 && !level.empty()) {
+    Order* resting = level.front();
+    const Qty fill = std::min(remaining, resting->remaining);
+
+    trades.push_back(Trade{.aggressor_id = aggressor_id,
+                           .resting_id = resting->id,
+                           .price = resting->price,
+                           .quantity = fill});
+    level.reduce(resting, fill);
+    remaining -= fill;
+
+    if (resting->remaining == 0) {
+      const OrderId resting_id = resting->id;
+      level.remove(resting);
+      orders.erase(resting_id);  // invalidates resting; do not touch it after this
+    }
+  }
+
+  if (level.empty()) {
+    levels.erase(it);
+  }
+  return remaining;
+}
+
+}  // namespace
 
 OrderBook::OrderBook(BookConfig config) : config_(config) {}
 
@@ -18,17 +56,24 @@ AddResult OrderBook::add(OrderId id, Side side, OrderType type,
     result.status = Status::InvalidQuantity;
   } else if (orders_.contains(id)) {
     result.status = Status::DuplicateId;
-  } else if (type == OrderType::Limit) {
-    // Crossing would need matching (#8), which does not exist yet. Reject so the
-    // book is never crossed. Market orders are accepted but do not rest yet.
-    const bool crosses = (side == Side::Buy)
-                             ? (!asks_.empty() && *price >= asks_.begin()->first)
-                             : (!bids_.empty() && *price <= bids_.begin()->first);
-    if (crosses) {
-      result.status = Status::CrossesBook;
+  } else {
+    // Match against the opposite side while the price crosses. A market order has
+    // no limit, so it keeps matching until it is filled or the side is empty.
+    Qty remaining = qty;
+    if (side == Side::Buy) {
+      while (remaining > 0 && !asks_.empty() && (!price || *price >= asks_.begin()->first)) {
+        remaining = fill_best_level(asks_, orders_, id, remaining, result.trades);
+      }
     } else {
+      while (remaining > 0 && !bids_.empty() && (!price || *price <= bids_.begin()->first)) {
+        remaining = fill_best_level(bids_, orders_, id, remaining, result.trades);
+      }
+    }
+
+    // Only a limit order rests, and only the part that did not fill.
+    if (type == OrderType::Limit && remaining > 0) {
       auto [it, inserted] = orders_.emplace(
-          id, Order{.id = id, .side = side, .type = type, .price = *price, .remaining = qty});
+          id, Order{.id = id, .side = side, .type = type, .price = *price, .remaining = remaining});
       assert(inserted);
       Order& order = it->second;
 
@@ -108,6 +153,7 @@ void OrderBook::check_invariants() const {
       for (const Order* o = level.head; o != nullptr; o = o->next) {
         assert(o->level == &level);
         assert(o->price == price);
+        assert(o->remaining > 0);
         assert(orders_.contains(o->id));
         sum += o->remaining;
         ++queued;
