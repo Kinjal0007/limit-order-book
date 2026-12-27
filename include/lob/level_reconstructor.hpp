@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include "lob/sequence_tracker.hpp"
@@ -32,6 +34,8 @@ class LevelReconstructor {
   bool seeded() const { return seeded_; }
   const LevelBook& book() const { return book_; }
   std::size_t gaps() const { return gaps_; }
+  std::size_t snapshots() const { return snapshots_; }
+  std::optional<std::uint64_t> last_snapshot_sequence() const { return last_snapshot_sequence_; }
 
  private:
   LevelBook book_;
@@ -39,6 +43,8 @@ class LevelReconstructor {
   SequenceTracker tracker_;
   bool seeded_ = false;
   std::size_t gaps_ = 0;
+  std::size_t snapshots_ = 0;
+  std::optional<std::uint64_t> last_snapshot_sequence_;
 };
 
 }  // namespace lob
