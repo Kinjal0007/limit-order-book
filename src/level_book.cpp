@@ -7,6 +7,51 @@ namespace lob {
 
 LevelBook::LevelBook(Price min_price, Price max_price) : min_price_(min_price), max_price_(max_price) {}
 
+namespace {
+
+// Sets one side's level to `size`, removing it when `size` is zero.
+template <typename Levels>
+void set_level(Levels& levels, Price price, Qty size) {
+  if (size == 0) {
+    levels.erase(price);
+  } else {
+    levels[price] = size;
+  }
+}
+
+}  // namespace
+
+MessageResult LevelBook::apply_message(const Level2Message& message) {
+  if (last_sequence_ && message.sequence <= *last_sequence_) return MessageResult::OutOfSequence;
+
+  // Apply to copies first, so a rejected message leaves the real book untouched.
+  BidMap bids = bids_;
+  AskMap asks = asks_;
+  if (message.snapshot) {
+    bids.clear();
+    asks.clear();
+  }
+
+  for (const LevelChange& change : message.changes) {
+    if (!in_range(change.price)) return MessageResult::OutOfRange;
+    if (change.side == Side::Buy) {
+      set_level(bids, change.price, change.size);
+    } else {
+      set_level(asks, change.price, change.size);
+    }
+  }
+
+  if (!bids.empty() && !asks.empty() && bids.begin()->first >= asks.begin()->first) {
+    return MessageResult::Crossed;
+  }
+
+  bids_ = std::move(bids);
+  asks_ = std::move(asks);
+  last_sequence_ = message.sequence;
+  assert((check_invariants(), true));
+  return MessageResult::Applied;
+}
+
 void LevelBook::apply_snapshot(const Level2Message& snapshot) {
   bids_.clear();
   asks_.clear();

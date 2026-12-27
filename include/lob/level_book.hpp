@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -12,9 +13,22 @@ namespace lob {
 // A price-level book, built from venue level2 data. Each price holds one total
 // size per side; the venue does not send order ids at this level, so individual
 // orders are not tracked here. Prices are in ticks and sizes in size units.
+// Result of applying one message. A rejected message leaves the book unchanged.
+enum class MessageResult {
+  Applied,
+  OutOfSequence,  // not newer than the last message applied
+  OutOfRange,     // a price outside the configured range
+  Crossed,        // the book would be crossed or locked after the message
+};
+
 class LevelBook {
  public:
   LevelBook(Price min_price, Price max_price);
+
+  // Applies every change in one message, in order, as a unit. The result is
+  // checked for a crossed book only at the end, so a message may briefly cross
+  // between its own changes. Messages must arrive in increasing sequence order.
+  MessageResult apply_message(const Level2Message& message);
 
   // Clears the book, then sets every level in the snapshot.
   void apply_snapshot(const Level2Message& snapshot);
@@ -28,13 +42,17 @@ class LevelBook {
   Qty size_at(Side side, Price price) const;
 
  private:
+  using BidMap = std::map<Price, Qty, std::greater<Price>>;
+  using AskMap = std::map<Price, Qty>;
+
   bool in_range(Price price) const;
   void check_invariants() const;  // called in debug builds only
 
   Price min_price_;
   Price max_price_;
-  std::map<Price, Qty, std::greater<Price>> bids_;
-  std::map<Price, Qty> asks_;
+  BidMap bids_;
+  AskMap asks_;
+  std::optional<std::uint64_t> last_sequence_;
 };
 
 }  // namespace lob
