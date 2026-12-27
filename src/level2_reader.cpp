@@ -7,6 +7,19 @@
 
 namespace lob {
 
+std::optional<std::uint64_t> stream_sequence(std::string_view line) {
+  try {
+    nlohmann::json parsed = nlohmann::json::parse(line);
+    if (parsed.contains("received_at") && parsed.contains("message")) {
+      parsed = parsed.at("message");
+    }
+    if (!parsed.contains("sequence_num")) return std::nullopt;
+    return parsed.at("sequence_num").get<std::uint64_t>();
+  } catch (const std::exception& e) {
+    throw std::runtime_error(std::string("malformed stream line: ") + e.what());
+  }
+}
+
 std::int64_t decimal_to_units(std::string_view text, int decimals) {
   if (text.empty()) throw std::runtime_error("empty decimal");
 

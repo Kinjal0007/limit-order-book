@@ -6,6 +6,7 @@
 #include <string>
 
 #include "lob/level2_reader.hpp"
+#include "lob/sequence_tracker.hpp"
 
 namespace {
 
@@ -135,6 +136,45 @@ TEST(Level2ReaderTest, DecodesWholeRecordingWhenProvided) {
   EXPECT_EQ(level2_messages, 33428u);
   EXPECT_EQ(snapshots, 1u);
   EXPECT_GT(changes, 0u);
+}
+
+}  // namespace
+
+namespace {
+
+TEST(StreamSequenceTest, ReadsSequenceFromAnyChannel) {
+  EXPECT_EQ(lob::stream_sequence(R"({"channel": "heartbeats", "sequence_num": 9})"), 9u);
+  EXPECT_EQ(lob::stream_sequence(kRealUpdate), 1u);
+  EXPECT_EQ(lob::stream_sequence(R"({"received_at": "x", "message": {"channel": "heartbeats", "sequence_num": 4}})"), 4u);
+  EXPECT_EQ(lob::stream_sequence(R"({"type": "subscriptions", "channel": "subscriptions"})"), std::nullopt);
+}
+
+TEST(SequenceTrackerTest, AcceptsContiguousAndRejectsGapsAndRepeats) {
+  lob::SequenceTracker tracker;
+  EXPECT_TRUE(tracker.accept(0));
+  EXPECT_TRUE(tracker.accept(1));
+  EXPECT_FALSE(tracker.accept(3));  // gap: 2 is missing
+  EXPECT_TRUE(tracker.accept(4));   // recovers from the last seen number
+  EXPECT_FALSE(tracker.accept(4));  // repeat
+}
+
+// Same environment variable as the whole-recording test.
+TEST(SequenceTrackerTest, WholeStreamIsContiguousWhenRecordingProvided) {
+  const char* path = std::getenv("LOB_RECORDING");
+  if (path == nullptr) GTEST_SKIP() << "set LOB_RECORDING to the uncompressed level2.jsonl";
+
+  std::ifstream in(path);
+  ASSERT_TRUE(in.is_open()) << path;
+  lob::SequenceTracker tracker;
+  std::string line;
+  std::size_t count = 0;
+  while (std::getline(in, line)) {
+    auto sequence = lob::stream_sequence(line);
+    ASSERT_TRUE(sequence.has_value());
+    ASSERT_TRUE(tracker.accept(*sequence)) << "gap or repeat at sequence " << *sequence;
+    ++count;
+  }
+  EXPECT_EQ(count, 35230u);
 }
 
 }  // namespace
