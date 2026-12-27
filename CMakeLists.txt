@@ -34,3 +34,6 @@ target_link_libraries(lob PRIVATE nlohmann_json::nlohmann_json)
 
 enable_testing()
 add_subdirectory(tests)
+
+add_executable(lob_replay tools/replay.cpp)
+target_link_libraries(lob_replay PRIVATE lob)
