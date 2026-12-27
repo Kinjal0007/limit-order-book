@@ -29,6 +29,10 @@ LevelReconstructor::Outcome LevelReconstructor::consume(std::string_view line) {
   switch (book_.apply_message(*message)) {
     case MessageResult::Applied:
       seeded_ = seeded_ || message->snapshot;
+      if (message->snapshot) {
+        ++snapshots_;
+        last_snapshot_sequence_ = message->sequence;
+      }
       return Outcome::Applied;
     case MessageResult::OutOfSequence:
       return Outcome::OutOfSequence;

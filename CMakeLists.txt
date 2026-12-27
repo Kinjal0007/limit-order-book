@@ -28,7 +28,7 @@ set(JSON_BuildTests OFF CACHE INTERNAL "")
 set(JSON_Install OFF CACHE INTERNAL "")
 FetchContent_MakeAvailable(nlohmann_json)
 
-add_library(lob src/order_book.cpp src/price_level.cpp src/level2_reader.cpp src/level_book.cpp src/level_reconstructor.cpp)
+add_library(lob src/order_book.cpp src/price_level.cpp src/level2_reader.cpp src/level_book.cpp src/level_reconstructor.cpp src/replay.cpp)
 target_include_directories(lob PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(lob PRIVATE nlohmann_json::nlohmann_json)
 

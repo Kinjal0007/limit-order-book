@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(replay_harness_test replay_harness_test.cpp)
+target_link_libraries(replay_harness_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(replay_harness_test)
+
 add_executable(level_reconstructor_test level_reconstructor_test.cpp)
 target_link_libraries(level_reconstructor_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(level_reconstructor_test)
