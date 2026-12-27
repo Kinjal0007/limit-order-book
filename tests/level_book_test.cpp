@@ -9,7 +9,7 @@ lob::LevelChange change(lob::Side side, lob::Price price, lob::Qty size) {
 }
 
 lob::Level2Message snapshot(std::vector<lob::LevelChange> levels) {
-  return lob::Level2Message{.sequence = 0, .snapshot = true, .changes = std::move(levels)};
+  return lob::Level2Message{.sequence = 0, .snapshot = true, .timestamp = {}, .changes = std::move(levels)};
 }
 
 TEST(LevelBookTest, SnapshotSetsEveryLevel) {
