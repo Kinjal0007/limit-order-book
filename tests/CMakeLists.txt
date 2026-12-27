@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(level_book_test level_book_test.cpp)
+target_link_libraries(level_book_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(level_book_test)
+
 add_executable(level2_reader_test level2_reader_test.cpp)
 target_link_libraries(level2_reader_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(level2_reader_test)
