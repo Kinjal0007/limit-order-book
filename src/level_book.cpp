@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <vector>
 
 namespace lob {
 
@@ -24,29 +25,65 @@ void set_level(Levels& levels, Price price, Qty size) {
 MessageResult LevelBook::apply_message(const Level2Message& message) {
   if (last_sequence_ && message.sequence <= *last_sequence_) return MessageResult::OutOfSequence;
 
-  // Apply to copies first, so a rejected message leaves the real book untouched.
-  BidMap bids = bids_;
-  AskMap asks = asks_;
-  if (message.snapshot) {
-    bids.clear();
-    asks.clear();
-  }
-
   for (const LevelChange& change : message.changes) {
     if (!in_range(change.price)) return MessageResult::OutOfRange;
-    if (change.side == Side::Buy) {
-      set_level(bids, change.price, change.size);
-    } else {
-      set_level(asks, change.price, change.size);
+  }
+
+  if (message.snapshot) {
+    // A snapshot replaces the book. Copy first, so a rejected snapshot changes nothing.
+    BidMap bids;
+    AskMap asks;
+    for (const LevelChange& change : message.changes) {
+      if (change.size == 0) continue;
+      if (change.side == Side::Buy) {
+        bids[change.price] = change.size;
+      } else {
+        asks[change.price] = change.size;
+      }
+    }
+    if (!bids.empty() && !asks.empty() && bids.begin()->first >= asks.begin()->first) {
+      return MessageResult::Crossed;
+    }
+    bids_ = std::move(bids);
+    asks_ = std::move(asks);
+  } else {
+    // Apply in place and record the old size of each level, so a rejected
+    // message can be undone. This costs time proportional to the changes, not the book.
+    struct Undo {
+      Side side;
+      Price price;
+      std::optional<Qty> old_size;
+    };
+    std::vector<Undo> undo;
+    undo.reserve(message.changes.size());
+
+    auto apply_side = [&](auto& levels, const LevelChange& change) {
+      auto it = levels.find(change.price);
+      undo.push_back(Undo{change.side, change.price,
+                          it == levels.end() ? std::nullopt : std::optional<Qty>(it->second)});
+      set_level(levels, change.price, change.size);
+    };
+
+    for (const LevelChange& change : message.changes) {
+      if (change.side == Side::Buy) {
+        apply_side(bids_, change);
+      } else {
+        apply_side(asks_, change);
+      }
+    }
+
+    if (!bids_.empty() && !asks_.empty() && bids_.begin()->first >= asks_.begin()->first) {
+      for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
+        if (it->side == Side::Buy) {
+          set_level(bids_, it->price, it->old_size.value_or(0));
+        } else {
+          set_level(asks_, it->price, it->old_size.value_or(0));
+        }
+      }
+      return MessageResult::Crossed;
     }
   }
 
-  if (!bids.empty() && !asks.empty() && bids.begin()->first >= asks.begin()->first) {
-    return MessageResult::Crossed;
-  }
-
-  bids_ = std::move(bids);
-  asks_ = std::move(asks);
   last_sequence_ = message.sequence;
   assert((check_invariants(), true));
   return MessageResult::Applied;
