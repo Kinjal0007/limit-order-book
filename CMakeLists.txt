@@ -19,8 +19,18 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_library(lob src/order_book.cpp src/price_level.cpp)
+FetchContent_Declare(
+  nlohmann_json
+  URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+set(JSON_Install OFF CACHE INTERNAL "")
+FetchContent_MakeAvailable(nlohmann_json)
+
+add_library(lob src/order_book.cpp src/price_level.cpp src/level2_reader.cpp)
 target_include_directories(lob PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(lob PRIVATE nlohmann_json::nlohmann_json)
 
 enable_testing()
 add_subdirectory(tests)
