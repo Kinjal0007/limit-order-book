@@ -79,3 +79,12 @@ gtest_discover_tests(price_level_test)
 add_test(NAME lob_replay_smoke
          COMMAND $<TARGET_FILE:lob_replay> ${PROJECT_SOURCE_DIR}/tests/data/session_small.jsonl)
 set_tests_properties(lob_replay_smoke PROPERTIES PASS_REGULAR_EXPRESSION "applied: 3")
+
+add_executable(histogram_test histogram_test.cpp)
+target_include_directories(histogram_test PRIVATE ${PROJECT_SOURCE_DIR}/bench)
+target_link_libraries(histogram_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(histogram_test)
+
+add_test(NAME lob_bench_smoke
+         COMMAND $<TARGET_FILE:lob_bench> --seconds 1 --warmup-seconds 0.2 --rate 50000)
+set_tests_properties(lob_bench_smoke PROPERTIES PASS_REGULAR_EXPRESSION "p99.9")
