@@ -1,5 +1,6 @@
 #include "lob/level_book.hpp"
 
+#include <algorithm>
 #include <cassert>
 
 namespace lob {
@@ -59,15 +60,11 @@ bool LevelBook::in_range(Price price) const {
 }
 
 void LevelBook::check_invariants() const {
-  // Every stored level has a positive size, so an emptied level never remains.
-  for (const auto& [price, size] : bids_) {
-    assert(size > 0);
-    assert(in_range(price));
-  }
-  for (const auto& [price, size] : asks_) {
-    assert(size > 0);
-    assert(in_range(price));
-  }
+  // Every stored level has a positive size and a price in range, so an emptied level never remains.
+  assert(std::all_of(bids_.begin(), bids_.end(),
+                     [this](const auto& level) { return level.second > 0 && in_range(level.first); }));
+  assert(std::all_of(asks_.begin(), asks_.end(),
+                     [this](const auto& level) { return level.second > 0 && in_range(level.first); }));
 }
 
 }  // namespace lob
