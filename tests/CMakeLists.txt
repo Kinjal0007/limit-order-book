@@ -75,3 +75,7 @@ gtest_discover_tests(invariants_test)
 add_executable(price_level_test price_level_test.cpp)
 target_link_libraries(price_level_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(price_level_test)
+
+add_test(NAME lob_replay_smoke
+         COMMAND $<TARGET_FILE:lob_replay> ${PROJECT_SOURCE_DIR}/tests/data/session_small.jsonl)
+set_tests_properties(lob_replay_smoke PROPERTIES PASS_REGULAR_EXPRESSION "applied: 3")
