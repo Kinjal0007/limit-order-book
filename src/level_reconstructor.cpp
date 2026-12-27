@@ -8,9 +8,22 @@ LevelReconstructor::LevelReconstructor(Price min_price, Price max_price, Level2S
     : book_(min_price, max_price), scale_(scale) {}
 
 LevelReconstructor::Outcome LevelReconstructor::consume(std::string_view line) {
+  const auto sequence = stream_sequence(line);
   auto message = parse_level2_line(line, scale_);
-  if (!message) return Outcome::NotLevel2;
 
+  if (message && message->snapshot) {
+    // A snapshot begins a new sequence, so it is never a gap.
+    if (sequence) tracker_.restart(*sequence);
+  } else if (sequence && !tracker_.accept(*sequence)) {
+    // A skipped or repeated number means updates were lost. The book can no longer be
+    // trusted, so clear it and wait for the next snapshot to reseed it.
+    ++gaps_;
+    book_.clear();
+    seeded_ = false;
+    return Outcome::Gap;
+  }
+
+  if (!message) return Outcome::NotLevel2;
   if (!seeded_ && !message->snapshot) return Outcome::WaitingForSnapshot;
 
   switch (book_.apply_message(*message)) {

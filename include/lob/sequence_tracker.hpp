@@ -19,6 +19,10 @@ class SequenceTracker {
     return contiguous;
   }
 
+  // Starts a new sequence at `sequence`, without a gap check. Used for a snapshot,
+  // which begins a new connection's stream.
+  void restart(std::uint64_t sequence) { last_ = sequence; }
+
   std::optional<std::uint64_t> last() const { return last_; }
 
  private:

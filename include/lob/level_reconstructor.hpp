@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <string_view>
+
+#include "lob/sequence_tracker.hpp"
 
 #include "lob/level2.hpp"
 #include "lob/level_book.hpp"
@@ -19,6 +22,7 @@ class LevelReconstructor {
     OutOfSequence,
     OutOfRange,
     Crossed,
+    Gap,                 // a sequence number was skipped or repeated; the book is cleared
   };
 
   LevelReconstructor(Price min_price, Price max_price, Level2Scale scale);
@@ -27,11 +31,14 @@ class LevelReconstructor {
 
   bool seeded() const { return seeded_; }
   const LevelBook& book() const { return book_; }
+  std::size_t gaps() const { return gaps_; }
 
  private:
   LevelBook book_;
   Level2Scale scale_;
+  SequenceTracker tracker_;
   bool seeded_ = false;
+  std::size_t gaps_ = 0;
 };
 
 }  // namespace lob

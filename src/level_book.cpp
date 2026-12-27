@@ -89,6 +89,12 @@ MessageResult LevelBook::apply_message(const Level2Message& message) {
   return MessageResult::Applied;
 }
 
+void LevelBook::clear() {
+  bids_.clear();
+  asks_.clear();
+  last_sequence_.reset();
+}
+
 void LevelBook::apply_snapshot(const Level2Message& snapshot) {
   bids_.clear();
   asks_.clear();
