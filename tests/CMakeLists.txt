@@ -8,6 +8,10 @@ add_executable(types_test types_test.cpp)
 target_link_libraries(types_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(types_test)
 
+add_executable(rest_validation_test rest_validation_test.cpp)
+target_link_libraries(rest_validation_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(rest_validation_test)
+
 add_executable(replay_harness_test replay_harness_test.cpp)
 target_link_libraries(replay_harness_test PRIVATE lob GTest::gtest_main)
 gtest_discover_tests(replay_harness_test)

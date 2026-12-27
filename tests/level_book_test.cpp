@@ -12,7 +12,7 @@ lob::LevelChange change(lob::Side side, lob::Price price, lob::Qty size) {
 }
 
 lob::Level2Message snapshot(std::vector<lob::LevelChange> levels) {
-  return lob::Level2Message{.sequence = 0, .snapshot = true, .timestamp = {}, .changes = std::move(levels)};
+  return lob::Level2Message{.sequence = 0, .snapshot = true, .timestamp = {}, .event_time = {}, .changes = std::move(levels)};
 }
 
 TEST(LevelBookTest, SnapshotSetsEveryLevel) {
@@ -82,7 +82,7 @@ TEST(LevelBookTest, EmptyBookHasNoBest) {
 namespace {
 
 lob::Level2Message message(std::uint64_t sequence, std::vector<lob::LevelChange> changes) {
-  return lob::Level2Message{.sequence = sequence, .snapshot = false, .timestamp = {}, .changes = std::move(changes)};
+  return lob::Level2Message{.sequence = sequence, .snapshot = false, .timestamp = {}, .event_time = {}, .changes = std::move(changes)};
 }
 
 TEST(LevelBookMessageTest, MessageWithSeveralChangesAppliesInOrder) {

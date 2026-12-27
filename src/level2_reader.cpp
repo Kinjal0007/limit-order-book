@@ -82,6 +82,9 @@ std::optional<Level2Message> decode(const nlohmann::json& message, Level2Scale s
         throw std::runtime_error("unknown side: " + side_text);
       }
 
+      if (out.event_time.empty() && update.contains("event_time")) {
+        out.event_time = update.at("event_time").get<std::string>();
+      }
       const std::int64_t price = decimal_to_units(update.at("price_level").get<std::string>(), scale.price_decimals);
       const std::int64_t size = decimal_to_units(update.at("new_quantity").get<std::string>(), scale.size_decimals);
       out.changes.push_back(LevelChange{.side = side, .price = price, .size = static_cast<Qty>(size)});

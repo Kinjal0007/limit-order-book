@@ -21,7 +21,8 @@ struct LevelChange {
 struct Level2Message {
   std::uint64_t sequence = 0;
   bool snapshot = false;
-  std::string timestamp;
+  std::string timestamp;   // envelope time, as the venue sent it
+  std::string event_time;  // exchange time of the first change, used to align with REST snapshots
   std::vector<LevelChange> changes;
 
   bool operator==(const Level2Message&) const = default;
