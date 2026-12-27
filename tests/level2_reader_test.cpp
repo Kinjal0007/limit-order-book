@@ -125,7 +125,9 @@ TEST(Level2ReaderTest, DecodesWholeRecordingWhenProvided) {
     ++level2_messages;
     if (message->snapshot) ++snapshots;
     changes += message->changes.size();
-    if (!first) ASSERT_GT(message->sequence, previous);
+    if (!first) {
+      ASSERT_GT(message->sequence, previous);
+    }
     previous = message->sequence;
     first = false;
   }
