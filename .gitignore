@@ -15,3 +15,6 @@ compile_commands.json
 .vscode/
 .idea/
 .DS_Store
+
+# Raw market-data recordings are too large for git; the manifest and README describe them
+data/**/level2.jsonl
