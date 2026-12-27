@@ -2,6 +2,9 @@
 
 #include "lob/level_book.hpp"
 
+#include <cstdint>
+#include <vector>
+
 namespace {
 
 lob::LevelChange change(lob::Side side, lob::Price price, lob::Qty size) {
@@ -72,6 +75,67 @@ TEST(LevelBookTest, EmptyBookHasNoBest) {
   EXPECT_EQ(book.best_bid(), std::nullopt);
   EXPECT_EQ(book.best_ask(), std::nullopt);
   EXPECT_EQ(book.size_at(lob::Side::Buy, 50), 0u);
+}
+
+}  // namespace
+
+namespace {
+
+lob::Level2Message message(std::uint64_t sequence, std::vector<lob::LevelChange> changes) {
+  return lob::Level2Message{.sequence = sequence, .snapshot = false, .timestamp = {}, .changes = std::move(changes)};
+}
+
+TEST(LevelBookMessageTest, MessageWithSeveralChangesAppliesInOrder) {
+  lob::LevelBook book(10, 100);
+  book.apply_snapshot(snapshot({change(lob::Side::Buy, 50, 5), change(lob::Side::Sell, 60, 5)}));
+
+  auto result = book.apply_message(message(1, {change(lob::Side::Buy, 55, 2), change(lob::Side::Sell, 60, 0),
+                                              change(lob::Side::Sell, 62, 3)}));
+  EXPECT_EQ(result, lob::MessageResult::Applied);
+  EXPECT_EQ(book.best_bid(), 55);
+  EXPECT_EQ(book.best_ask(), 62);
+  EXPECT_EQ(book.size_at(lob::Side::Sell, 60), 0u);
+}
+
+TEST(LevelBookMessageTest, MessageMayCrossBetweenItsOwnChangesIfEndsUncrossed) {
+  lob::LevelBook book(10, 100);
+  book.apply_snapshot(snapshot({change(lob::Side::Buy, 50, 5), change(lob::Side::Sell, 60, 5)}));
+
+  // Bid 61 crosses ask 60 for a moment, then the ask is removed in the same message.
+  auto result = book.apply_message(message(1, {change(lob::Side::Buy, 61, 1), change(lob::Side::Sell, 60, 0)}));
+  EXPECT_EQ(result, lob::MessageResult::Applied);
+  EXPECT_EQ(book.best_bid(), 61);
+  EXPECT_EQ(book.best_ask(), std::nullopt);
+}
+
+TEST(LevelBookMessageTest, MessageThatLeavesBookCrossedIsRejectedAndChangesNothing) {
+  lob::LevelBook book(10, 100);
+  book.apply_snapshot(snapshot({change(lob::Side::Buy, 50, 5), change(lob::Side::Sell, 60, 5)}));
+
+  auto result = book.apply_message(message(1, {change(lob::Side::Buy, 61, 1)}));
+  EXPECT_EQ(result, lob::MessageResult::Crossed);
+  EXPECT_EQ(book.best_bid(), 50);
+  EXPECT_EQ(book.size_at(lob::Side::Buy, 61), 0u);
+}
+
+TEST(LevelBookMessageTest, OutOfSequenceMessageIsRejectedAndChangesNothing) {
+  lob::LevelBook book(10, 100);
+  book.apply_snapshot(snapshot({change(lob::Side::Buy, 50, 5)}));
+  ASSERT_EQ(book.apply_message(message(5, {change(lob::Side::Buy, 51, 1)})), lob::MessageResult::Applied);
+
+  EXPECT_EQ(book.apply_message(message(5, {change(lob::Side::Buy, 52, 1)})), lob::MessageResult::OutOfSequence);
+  EXPECT_EQ(book.apply_message(message(4, {change(lob::Side::Buy, 52, 1)})), lob::MessageResult::OutOfSequence);
+  EXPECT_EQ(book.best_bid(), 51);
+  EXPECT_EQ(book.size_at(lob::Side::Buy, 52), 0u);
+}
+
+TEST(LevelBookMessageTest, OutOfRangeChangeRejectsWholeMessage) {
+  lob::LevelBook book(10, 100);
+  book.apply_snapshot(snapshot({change(lob::Side::Buy, 50, 5)}));
+
+  auto result = book.apply_message(message(1, {change(lob::Side::Buy, 51, 1), change(lob::Side::Buy, 200, 1)}));
+  EXPECT_EQ(result, lob::MessageResult::OutOfRange);
+  EXPECT_EQ(book.size_at(lob::Side::Buy, 51), 0u);
 }
 
 }  // namespace
