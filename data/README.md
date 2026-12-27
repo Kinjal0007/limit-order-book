@@ -17,8 +17,8 @@ A bounded recording of the Coinbase Advanced Trade public `level2` channel, for 
 ### Files
 
 - `manifest.json`: the capture parameters and counts above.
-- `rest_start.json`, `rest_mid.json`, `rest_end.json`: REST `product_book` snapshots at the start, midpoint, and end of the window. These carry no sequence number, so they validate by time only.
-- `level2.jsonl`: the raw recording, one message per line with its local receive time. It is about 79 MB and is not committed. Regenerate it with the command below.
+- `rest_start.json`, `rest_mid.json`, `rest_end.json`: REST `product_book` snapshots at the start, midpoint, and end of the window. They carry no sequence number. Align them by `pricebook.time`, the exchange's clock, not by `captured_at`, which is the local clock and can be up to about 1.3 s later.
+- `level2.jsonl.gz`: the raw recording, gzipped (about 5 MB, 79 MB uncompressed), one message per line with its local receive time. Decompress with `gunzip -k`, which keeps the `.gz` file. The uncompressed file is gitignored.
 
 ### Reproducing the capture
 
@@ -27,7 +27,7 @@ pip install websocket-client certifi
 python3 tools/capture_coinbase.py --product BTC-USD --minutes 30 --out data/coinbase-btc-usd
 ```
 
-The raw file will differ on each run, because the market moves. The sequence numbers, the snapshot format, and the manifest structure will match.
+A new run will differ, because the market moves. Its sequence numbers, snapshot format, and manifest structure will match.
 
 ### Reading the recording
 
