@@ -143,6 +143,14 @@ Qty LevelBook::size_at(Side side, Price price) const {
   return it == asks_.end() ? 0 : it->second;
 }
 
+std::vector<LevelChange> LevelBook::levels() const {
+  std::vector<LevelChange> out;
+  out.reserve(bids_.size() + asks_.size());
+  for (const auto& [price, size] : bids_) out.push_back(LevelChange{.side = Side::Buy, .price = price, .size = size});
+  for (const auto& [price, size] : asks_) out.push_back(LevelChange{.side = Side::Sell, .price = price, .size = size});
+  return out;
+}
+
 bool LevelBook::in_range(Price price) const {
   return price >= min_price_ && price <= max_price_;
 }

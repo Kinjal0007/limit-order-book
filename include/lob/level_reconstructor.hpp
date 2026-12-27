@@ -34,6 +34,7 @@ class LevelReconstructor {
   bool seeded() const { return seeded_; }
   const LevelBook& book() const { return book_; }
   std::size_t gaps() const { return gaps_; }
+  Level2Scale scale() const { return scale_; }
   std::size_t snapshots() const { return snapshots_; }
   std::optional<std::uint64_t> last_snapshot_sequence() const { return last_snapshot_sequence_; }
 

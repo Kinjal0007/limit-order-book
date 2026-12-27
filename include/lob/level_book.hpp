@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <vector>
 
 #include "lob/level2.hpp"
 #include "lob/types.hpp"
@@ -43,6 +44,9 @@ class LevelBook {
   std::optional<Price> best_bid() const;
   std::optional<Price> best_ask() const;
   Qty size_at(Side side, Price price) const;
+
+  // Every level on both sides, bids best first, then asks best first.
+  std::vector<LevelChange> levels() const;
 
  private:
   using BidMap = std::map<Price, Qty, std::greater<Price>>;
