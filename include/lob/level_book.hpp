@@ -25,6 +25,9 @@ class LevelBook {
  public:
   LevelBook(Price min_price, Price max_price);
 
+  // Empties the book and forgets its sequence, so a fresh snapshot can seed it.
+  void clear();
+
   // Applies every change in one message, in order, as a unit. The result is
   // checked for a crossed book only at the end, so a message may briefly cross
   // between its own changes. Messages must arrive in increasing sequence order.
