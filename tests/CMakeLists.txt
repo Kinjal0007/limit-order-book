@@ -88,3 +88,8 @@ gtest_discover_tests(histogram_test)
 add_test(NAME lob_bench_smoke
          COMMAND $<TARGET_FILE:lob_bench> --seconds 1 --warmup-seconds 0.2 --rate 50000)
 set_tests_properties(lob_bench_smoke PROPERTIES PASS_REGULAR_EXPRESSION "p99.9")
+
+add_executable(workload_test workload_test.cpp ${PROJECT_SOURCE_DIR}/bench/workload.cpp)
+target_include_directories(workload_test PRIVATE ${PROJECT_SOURCE_DIR}/bench)
+target_link_libraries(workload_test PRIVATE lob GTest::gtest_main)
+gtest_discover_tests(workload_test)

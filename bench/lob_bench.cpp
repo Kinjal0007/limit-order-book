@@ -26,6 +26,7 @@
 
 #include "latency_histogram.hpp"
 #include "lob/order_book.hpp"
+#include "workload.hpp"
 
 namespace {
 
@@ -38,72 +39,22 @@ struct Options {
   std::uint64_t seed = 1;
   int pin_cpu = -1;  // -1: do not pin
   bool csv = false;
+  int add_percent = 50;     // share of operations that add a limit order
+  int cancel_percent = 40;  // share that cancel a live order; the rest are market orders
+  int cross_percent = 10;   // share of limit adds that cross the book
 };
 
 enum class Kind { Add, Match, Cancel, kCount };
-const char* kind_name(Kind k) {
+const char* kind_name(int k) {
   switch (k) {
-    case Kind::Add: return "add";
-    case Kind::Match: return "match";
-    case Kind::Cancel: return "cancel";
+    case 0: return "add";
+    case 1: return "match";
+    case 2: return "cancel";
     default: return "all";
   }
 }
 
-constexpr lob::Price kMid = 5000;
 constexpr lob::BookConfig kConfig{.tick_size = 1, .min_price = 1, .max_price = 10000};
-
-// Deterministic workload around a fixed mid price: mostly passive adds, some aggressive
-// orders that cross, some cancels of live orders, and a few market orders.
-class Workload {
- public:
-  explicit Workload(std::uint64_t seed) : rng_(seed) {}
-
-  // Applies one operation to the book and returns its kind and the trades it produced.
-  Kind apply(lob::OrderBook& book, lob::OrderId id, std::size_t& trades_out) {
-    const int roll = static_cast<int>(pick(0, 99));
-    if (roll < 50 || (live_.empty() && roll < 90)) {
-      const bool buy = pick(0, 1) == 0;
-      const bool aggressive = pick(0, 9) == 0;
-      lob::Price price;
-      if (aggressive) {
-        price = buy ? kMid + pick(1, 25) : kMid - pick(0, 24);
-      } else {
-        price = buy ? kMid - pick(0, 40) : kMid + pick(1, 41);
-      }
-      auto result = book.add(id, buy ? lob::Side::Buy : lob::Side::Sell, lob::OrderType::Limit, price,
-                             static_cast<lob::Qty>(pick(1, 20)));
-      trades_out = result.trades.size();
-      if (book.find(id) != nullptr) live_.push_back(id);
-      return trades_out > 0 ? Kind::Match : Kind::Add;
-    }
-    if (roll < 90) {
-      // Cancel a live order. Orders that were filled are dropped from the list first.
-      while (!live_.empty()) {
-        const std::size_t i = static_cast<std::size_t>(pick(0, static_cast<std::int64_t>(live_.size()) - 1));
-        const lob::OrderId target = live_[i];
-        live_[i] = live_.back();
-        live_.pop_back();
-        if (book.cancel(target)) break;
-      }
-      trades_out = 0;
-      return Kind::Cancel;
-    }
-    // A market order: it crosses whatever is resting and drops any remainder.
-    auto result = book.add(id, pick(0, 1) == 0 ? lob::Side::Buy : lob::Side::Sell, lob::OrderType::Market,
-                           std::nullopt, static_cast<lob::Qty>(pick(1, 10)));
-    trades_out = result.trades.size();
-    return trades_out > 0 ? Kind::Match : Kind::Add;
-  }
-
- private:
-  std::int64_t pick(std::int64_t lo, std::int64_t hi) {
-    return std::uniform_int_distribution<std::int64_t>(lo, hi)(rng_);
-  }
-
-  std::mt19937_64 rng_;
-  std::vector<lob::OrderId> live_;
-};
 
 bool parse(int argc, char** argv, Options& o) {
   for (int i = 1; i < argc; ++i) {
@@ -118,6 +69,9 @@ bool parse(int argc, char** argv, Options& o) {
     else if (arg == "--seed") o.seed = std::stoull(next());
     else if (arg == "--pin") o.pin_cpu = std::stoi(next());
     else if (arg == "--csv") o.csv = true;
+    else if (arg == "--add-percent") o.add_percent = std::stoi(next());
+    else if (arg == "--cancel-percent") o.cancel_percent = std::stoi(next());
+    else if (arg == "--cross-percent") o.cross_percent = std::stoi(next());
     else return false;
   }
   return true;
@@ -171,7 +125,14 @@ int main(int argc, char** argv) {
   const auto interval = std::chrono::duration<double, std::nano>(1e9 / options.rate);
 
   lob::OrderBook book(kConfig);
-  Workload workload(options.seed);
+  WorkloadConfig config;
+  config.seed = options.seed;
+  config.add_percent = options.add_percent;
+  config.cancel_percent = options.cancel_percent;
+  config.cross_percent = options.cross_percent;
+  config.min_price = kConfig.min_price;
+  config.max_price = kConfig.max_price;
+  SyntheticWorkload workload(config);
   LatencyHistogram histograms[static_cast<int>(Kind::kCount) + 1];
   constexpr int kAll = static_cast<int>(Kind::kCount);
 
@@ -181,14 +142,14 @@ int main(int argc, char** argv) {
     while (Clock::now() < scheduled) {
     }  // spin until the scheduled time; sleeping is too coarse for microseconds
 
-    std::size_t trades = 0;
-    const Kind kind = workload.apply(book, static_cast<lob::OrderId>(i + 1), trades);
+    const OperationResult outcome = workload.apply(book, static_cast<lob::OrderId>(i + 1));
     const auto done = Clock::now();
+    const int kind = static_cast<int>(outcome.kind);
 
     if (i < warmup_ops) continue;
     const auto latency = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(done - scheduled).count());
-    histograms[static_cast<int>(kind)].record(latency);
+    histograms[kind].record(latency);
     histograms[kAll].record(latency);
   }
 
@@ -200,7 +161,11 @@ int main(int argc, char** argv) {
     std::cout << "\n";
   } else {
     std::cout << "rate " << options.rate << " ops/s, measured " << (total_ops - warmup_ops) << " ops after "
-              << warmup_ops << " warm-up, seed " << options.seed << "\n";
+              << warmup_ops << " warm-up\n"
+              << "workload: seed " << options.seed << ", add " << options.add_percent << "%, cancel "
+              << options.cancel_percent << "%, market " << (100 - options.add_percent - options.cancel_percent)
+              << "%, crossing " << options.cross_percent << "% of adds, prices " << kConfig.min_price << " to "
+              << kConfig.max_price << "\n";
     std::cout << "operation     count";
     for (const char* h : headers) std::cout << "   " << h;
     std::cout << "  (ns)\n";
@@ -208,7 +173,7 @@ int main(int argc, char** argv) {
   for (int k = 0; k <= kAll; ++k) {
     const LatencyHistogram& h = histograms[k];
     if (h.count() == 0 && k != kAll) continue;
-    const char* name = kind_name(static_cast<Kind>(k));
+    const char* name = kind_name(k);
     if (options.csv) {
       std::cout << name << "," << h.count();
       for (double q : quantiles) std::cout << "," << h.value_at(q);
