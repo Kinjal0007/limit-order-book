@@ -37,3 +37,7 @@ add_subdirectory(tests)
 
 add_executable(lob_replay tools/replay.cpp)
 target_link_libraries(lob_replay PRIVATE lob)
+
+add_executable(lob_bench bench/lob_bench.cpp)
+target_link_libraries(lob_bench PRIVATE lob)
+target_include_directories(lob_bench PRIVATE ${PROJECT_SOURCE_DIR}/bench)
