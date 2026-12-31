@@ -43,3 +43,16 @@ Each optimization is judged against the #26 harness with the same seed, and any 
 - `perf record -g ./lob_bench ... && perf report`
 
 These results are the basis for deciding whether #33 is worth doing.
+
+## After the object pool (#31)
+
+The order table and the two price-level maps now draw their nodes from a `std::pmr::unsynchronized_pool_resource` owned by the book. Freed nodes are reused, so the steady-state add and cancel paths do not call the system allocator.
+
+| Measure | Before | After |
+|---|---|---|
+| Allocator share of unpaced samples | ~32% | ~5% |
+| Paced p50 (100k ops/s, 5 runs) | 290–292 ns | 250 ns |
+| Paced p90 (100k ops/s, 5 runs) | 416 ns | 332–334 ns |
+| Paced p99.9 | 2–9 ms | 26 µs–121 ms (one run much worse) |
+
+The median and p90 improved consistently. The tail is still dominated by background load on the laptop, so no tail claim is made here. The residual ~5% of allocator samples is not yet traced to a source.

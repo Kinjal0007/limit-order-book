@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory_resource>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -71,13 +72,19 @@ class OrderBook {
   bool price_in_range(Price price) const;
   void check_invariants() const;  // called in debug builds only
 
-  using BidMap = std::map<Price, PriceLevel, std::greater<Price>>;
-  using AskMap = std::map<Price, PriceLevel>;
+  // All node allocations come from one pool owned by the book. Freed nodes are reused,
+  // so after warm-up the add and cancel paths do not call the system allocator.
+  // The pool is declared first so it outlives the containers that draw from it.
+  std::pmr::unsynchronized_pool_resource pool_;
+
+  using BidMap = std::pmr::map<Price, PriceLevel, std::greater<Price>>;
+  using AskMap = std::pmr::map<Price, PriceLevel>;
+  using OrderMap = std::pmr::unordered_map<OrderId, Order>;
 
   BookConfig config_;
-  BidMap bids_;  // best (highest) bid first
-  AskMap asks_;  // best (lowest) ask first
-  std::unordered_map<OrderId, Order> orders_;  // every resting order, by id
+  BidMap bids_{std::greater<Price>{}, &pool_};  // best (highest) bid first
+  AskMap asks_{&pool_};                         // best (lowest) ask first
+  OrderMap orders_{&pool_};                     // every resting order, by id
 };
 
 }  // namespace lob
