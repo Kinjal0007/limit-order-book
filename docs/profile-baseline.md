@@ -1,0 +1,45 @@
+# Baseline profile (v1 order book)
+
+This records where the time goes in the current book, under the synthetic workload (#28), so the optimization order in Sprint 3 is set by measurement rather than intuition.
+
+## Setup
+
+- Build: Release (`-DCMAKE_BUILD_TYPE=Release`), Apple Clang 16, Apple Silicon Mac.
+- Workload: `lob_bench`, seed 7, 50% adds, 40% cancels, 10% market orders, 10% of adds crossing.
+- Method: the benchmark was run unpaced (`--rate 50000000`) so the measured loop never waits. The process was sampled for 15 seconds with macOS `sample`. The paced runs were not used for this profile, because at 100k ops/s the loop spends most of its time waiting, which shows up as timing-call samples.
+- Limits: one run on a laptop with other applications running. Shares are approximate. Cache-miss counts are not captured here (see below).
+
+## Where the samples went
+
+| Category | Share of samples | What it covers |
+|---|---|---|
+| Allocator (malloc, free) | ~34% | node allocation and release for orders, map nodes, and hash nodes |
+| Book logic | ~23% | `OrderBook::add` and `cancel`, `PriceLevel` links, `std::map` and `unordered_map` operations |
+| Workload generation | ~22% | the random number generator and operation selection (harness, not book) |
+| Timing calls | ~19% | clock reads per operation (harness, not book) |
+| Other | ~2% | |
+
+Excluding the harness (workload and timing, about 41% of samples), the book's own work splits roughly 60% allocation and 40% book logic.
+
+## Findings
+
+1. **Allocation is the largest cost.** Every resting order is a heap node in an `unordered_map`, and every price level is a node in a `std::map`. Adding and cancelling churn these allocations constantly. This points to #31 (object pool) first.
+2. **Ordered-map traversal and rebalancing are the next cost.** The price levels live in `std::map`, and each insert and removal of a level rebalances the tree. This points to #30 (array of levels) as the next candidate.
+3. **Cancels are a large share of book work.** The cancel path does a hash lookup, an unlink, and a level removal. Its cost is dominated by the hash table and the allocator, not the link updates.
+4. **Not yet known:** how much of the cost is cache misses. Allocation and pointer chasing suggest misses, but the Mac profile can't count them. That needs `perf stat` on Linux (see below).
+
+## Prioritized optimization list
+
+1. **#31, object pool for orders and levels.** Targets the largest cost, the allocator. Expected to matter most.
+2. **#30, array of levels.** Replaces the ordered map for price levels. Worth doing after the pool, and then re-profiled.
+3. **#32, cached best bid and offer.** Lower priority: `best_bid()` and `best_ask()` are already a single map lookup, so this is expected to help little. Re-check after #30.
+4. **#33, cache locality.** Decide after the Linux cache-miss counts are in. Close it if the misses are not significant.
+
+Each optimization is judged against the #26 harness with the same seed, and any change must keep the invariant tests and the differential test passing.
+
+## Still needed (Linux, `perf`)
+
+- `perf stat -e cycles,instructions,cache-misses,L1-dcache-load-misses ./lob_bench --rate 50000000 --seed 7`
+- `perf record -g ./lob_bench ... && perf report`
+
+These results are the basis for deciding whether #33 is worth doing.
