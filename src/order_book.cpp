@@ -10,9 +10,9 @@ namespace {
 // Fills the aggressor against the best level of one side, oldest order first.
 // Removes fully filled resting orders and erases the level once it empties.
 // Returns the aggressor quantity still unfilled.
-template <typename Levels>
-Qty fill_best_level(Levels& levels, std::unordered_map<OrderId, Order>& orders,
-                    OrderId aggressor_id, Qty remaining, std::vector<Trade>& trades) {
+template <typename Levels, typename Orders>
+Qty fill_best_level(Levels& levels, Orders& orders, OrderId aggressor_id, Qty remaining,
+                    TradeList& trades) {
   auto it = levels.begin();
   PriceLevel& level = it->second;
 

@@ -61,7 +61,7 @@ std::string describe(const Op& op) {
 // What one operation returned, in a form both books can produce.
 struct Outcome {
   lob::Status status = lob::Status::Accepted;
-  std::vector<lob::Trade> trades;
+  lob::TradeList trades;
   bool removed = false;  // cancel only
 };
 
