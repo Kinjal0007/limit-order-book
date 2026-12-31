@@ -8,13 +8,13 @@ namespace lob {
 namespace {
 
 // Fills the aggressor against the best level of one side, oldest order first.
-// Removes fully filled resting orders and erases the level once it empties.
-// Returns the aggressor quantity still unfilled.
-template <typename Levels, typename Orders>
-Qty fill_best_level(Levels& levels, Orders& orders, OrderId aggressor_id, Qty remaining,
+// Removes fully filled resting orders, and advances the side's best price once the
+// best level empties. Returns the aggressor quantity still unfilled.
+template <typename Orders>
+Qty fill_best_level(PriceArray& side, Orders& orders, OrderId aggressor_id, Qty remaining,
                     TradeList& trades) {
-  auto it = levels.begin();
-  PriceLevel& level = it->second;
+  const Price price = *side.best();
+  PriceLevel& level = side.level(price);
 
   while (remaining > 0 && !level.empty()) {
     Order* resting = level.front();
@@ -35,14 +35,26 @@ Qty fill_best_level(Levels& levels, Orders& orders, OrderId aggressor_id, Qty re
   }
 
   if (level.empty()) {
-    levels.erase(it);
+    side.emptied(price);
   }
   return remaining;
 }
 
+// Adds an order to the tail of its level, and tells the side if the level was empty.
+void rest_order(PriceArray& side, Price price, Order* order) {
+  PriceLevel& level = side.level(price);
+  const bool was_empty = level.empty();
+  level.price = price;
+  level.append(order);
+  if (was_empty) side.inserted(price);
+}
+
 }  // namespace
 
-OrderBook::OrderBook(BookConfig config) : config_(config) {}
+OrderBook::OrderBook(BookConfig config)
+    : config_(config),
+      bids_(config.min_price, config.max_price, /*best_is_high=*/true),
+      asks_(config.min_price, config.max_price, /*best_is_high=*/false) {}
 
 AddResult OrderBook::add(OrderId id, Side side, OrderType type,
                          std::optional<Price> price, Qty qty) {
@@ -60,14 +72,10 @@ AddResult OrderBook::add(OrderId id, Side side, OrderType type,
     // Match against the opposite side while the price crosses. A market order has
     // no limit, so it keeps matching until it is filled or the side is empty.
     Qty remaining = qty;
-    if (side == Side::Buy) {
-      while (remaining > 0 && !asks_.empty() && (!price || *price >= asks_.begin()->first)) {
-        remaining = fill_best_level(asks_, orders_, id, remaining, result.trades);
-      }
-    } else {
-      while (remaining > 0 && !bids_.empty() && (!price || *price <= bids_.begin()->first)) {
-        remaining = fill_best_level(bids_, orders_, id, remaining, result.trades);
-      }
+    PriceArray& opposite = (side == Side::Buy) ? asks_ : bids_;
+    while (remaining > 0 && opposite.best() &&
+           (!price || (side == Side::Buy ? *price >= *opposite.best() : *price <= *opposite.best()))) {
+      remaining = fill_best_level(opposite, orders_, id, remaining, result.trades);
     }
 
     // Only a limit order rests, and only the part that did not fill.
@@ -75,11 +83,7 @@ AddResult OrderBook::add(OrderId id, Side side, OrderType type,
       auto [it, inserted] = orders_.emplace(
           id, Order{.id = id, .side = side, .type = type, .price = *price, .remaining = remaining});
       assert(inserted);
-      Order& order = it->second;
-
-      PriceLevel& level = (side == Side::Buy) ? bids_[*price] : asks_[*price];
-      level.price = *price;
-      level.append(&order);
+      rest_order((side == Side::Buy) ? bids_ : asks_, *price, &it->second);
     }
   }
 
@@ -97,19 +101,13 @@ bool OrderBook::cancel(OrderId id) {
   Order& order = it->second;
   PriceLevel* level = order.level;
   const Price price = order.price;
-  const Side side = order.side;
+  PriceArray& side = (order.side == Side::Buy) ? bids_ : asks_;
 
   level->remove(&order);
   orders_.erase(it);  // order is invalid after this
 
-  // Drop the level once it is empty, so it can never be reported as best.
-  if (level->empty()) {
-    if (side == Side::Buy) {
-      bids_.erase(price);
-    } else {
-      asks_.erase(price);
-    }
-  }
+  // An emptied level is no longer a level; if it was the best, the next best takes over.
+  if (level->empty()) side.emptied(price);
 
   assert((check_invariants(), true));
   return true;
@@ -143,15 +141,9 @@ AddResult OrderBook::modify(OrderId id, Price new_price, Qty new_qty) {
   return result;
 }
 
-std::optional<Price> OrderBook::best_bid() const {
-  if (bids_.empty()) return std::nullopt;
-  return bids_.begin()->first;
-}
+std::optional<Price> OrderBook::best_bid() const { return bids_.best(); }
 
-std::optional<Price> OrderBook::best_ask() const {
-  if (asks_.empty()) return std::nullopt;
-  return asks_.begin()->first;
-}
+std::optional<Price> OrderBook::best_ask() const { return asks_.best(); }
 
 Qty OrderBook::qty_at(Side side, Price price) const {
   const PriceLevel* level = level_at(side, price);
@@ -164,29 +156,20 @@ const Order* OrderBook::find(OrderId id) const {
 }
 
 const PriceLevel* OrderBook::level_at(Side side, Price price) const {
-  if (side == Side::Buy) {
-    auto it = bids_.find(price);
-    return it == bids_.end() ? nullptr : &it->second;
-  }
-  auto it = asks_.find(price);
-  return it == asks_.end() ? nullptr : &it->second;
+  return (side == Side::Buy ? bids_ : asks_).find(price);
 }
 
 bool OrderBook::add_resting(OrderId id, Side side, Price price, Qty size) {
   if (!price_in_range(price) || size == 0 || orders_.contains(id)) return false;
 
-  const bool crosses = (side == Side::Buy) ? (!asks_.empty() && price >= asks_.begin()->first)
-                                           : (!bids_.empty() && price <= bids_.begin()->first);
+  const std::optional<Price> opposite_best = (side == Side::Buy) ? asks_.best() : bids_.best();
+  const bool crosses = opposite_best && (side == Side::Buy ? price >= *opposite_best : price <= *opposite_best);
   if (crosses) return false;
 
   auto [it, inserted] = orders_.emplace(
       id, Order{.id = id, .side = side, .type = OrderType::Limit, .price = price, .remaining = size});
   assert(inserted);
-  Order& order = it->second;
-
-  PriceLevel& level = (side == Side::Buy) ? bids_[price] : asks_[price];
-  level.price = price;
-  level.append(&order);
+  rest_order((side == Side::Buy) ? bids_ : asks_, price, &it->second);
 
   assert((check_invariants(), true));
   return true;
@@ -233,28 +216,30 @@ bool OrderBook::price_in_range(Price price) const {
 
 void OrderBook::check_invariants() const {
   // Not crossed or locked: the best bid is strictly below the best ask.
-  if (!bids_.empty() && !asks_.empty()) {
-    assert(bids_.begin()->first < asks_.begin()->first);
+  if (bids_.best() && asks_.best()) {
+    assert(*bids_.best() < *asks_.best());
   }
 
-  // Every level is non-empty, and its total matches the sum of its orders.
-  // Every resting order is in the lookup map, and every queued order is in a level.
+  // Each side's cached best is the best non-empty level, and every level's total matches
+  // its orders. Every resting order is in the lookup map, and every queued order is in a level.
   [[maybe_unused]] std::size_t queued = 0;
-  auto check_side = [&](const auto& levels) {
-    for (const auto& [price, level] : levels) {
-      assert(!level.empty());
-      assert(level.price == price);
+  auto check_side = [&](const PriceArray& side) {
+    std::optional<Price> expected_best;
+    side.for_each_nonempty([&](const PriceLevel& level) {
+      if (!expected_best) expected_best = level.price;  // first non-empty level is the best
+      assert(level.price == level.head->price);
       [[maybe_unused]] Qty sum = 0;
       for (const Order* o = level.head; o != nullptr; o = o->next) {
         assert(o->level == &level);
-        assert(o->price == price);
+        assert(o->price == level.price);
         assert(o->remaining > 0);
         assert(orders_.contains(o->id));
         sum += o->remaining;
         ++queued;
       }
       assert(sum == level.total_qty);
-    }
+    });
+    assert(side.best() == expected_best);
   };
   check_side(bids_);
   check_side(asks_);
