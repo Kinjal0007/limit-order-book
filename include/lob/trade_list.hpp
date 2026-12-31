@@ -13,7 +13,7 @@ namespace lob {
 // a typical match makes no heap allocation. Longer lists spill to a vector.
 class TradeList {
  public:
-  static constexpr std::size_t kInlineTrades = 4;
+  static constexpr std::size_t kInlineTrades = 8;
 
   class const_iterator {
    public:

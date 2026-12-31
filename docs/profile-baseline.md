@@ -84,3 +84,7 @@ Paced, 100k ops/s, seed 7, 5 runs, same machine state as the previous measuremen
 | p99.9 | 5–28 µs (one run ~8 ms) | 9–37 ms |
 
 The median is unchanged and p90 improves consistently. The p99.9 values are not comparable across the two batches because background load changed between them, so no tail win or loss is claimed. The array makes level access O(1); the scan cost on emptying the best level is bounded by the price range and was not separately measured.
+
+## Inline trade capacity (#31, closed)
+
+Raising `TradeList`'s inline capacity from four to eight removes the remaining match allocations on this workload: matches go from 30 allocations to 0 in 200,000 steady-state operations (seed 7). Paced, 100k ops/s, five runs: p50 208–209 ns and p90 290–292 ns, the same as the array-of-levels version, so there is no latency cost from the larger result object. Matches with more than eight trades would still allocate; this workload never produced one.
