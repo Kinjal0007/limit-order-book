@@ -56,3 +56,17 @@ The order table and the two price-level maps now draw their nodes from a `std::p
 | Paced p99.9 | 2–9 ms | 26 µs–121 ms (one run much worse) |
 
 The median and p90 improved consistently. The tail is still dominated by background load on the laptop, so no tail claim is made here. The residual ~5% of allocator samples is not yet traced to a source.
+
+## Residual allocation, traced (#31)
+
+Counting every `operator new` call in a steady-state run (200,000 operations after 200,000 warm-up operations, seed 7):
+
+| Operation | Operations | Allocations (pool only) | Allocations (inline trade list) |
+|---|---|---|---|
+| add | 92,773 | 0 | 0 |
+| match | 27,859 | 37,891 | 30 |
+| cancel | 79,368 | 0 | 0 |
+
+The residual ~5% in the profile came from the trade vector returned by each operation. Each match allocated, and most matches trade only one or two times. `TradeList` stores the first four trades inline, so matches no longer allocate. The 30 remaining allocations most likely come from matches that produce more than four trades, which spill to a vector; this is an inference from the design, not separately measured.
+
+Paced, 100k ops/s, 5 runs, after the inline trade list: p50 208–209 ns, p90 332–334 ns, p99.9 5–28 µs in four runs (one run at about 8 ms). The median keeps improving; the tail is still noisy on this laptop.

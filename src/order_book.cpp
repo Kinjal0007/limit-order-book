@@ -12,7 +12,7 @@ namespace {
 // Returns the aggressor quantity still unfilled.
 template <typename Levels, typename Orders>
 Qty fill_best_level(Levels& levels, Orders& orders, OrderId aggressor_id, Qty remaining,
-                    std::vector<Trade>& trades) {
+                    TradeList& trades) {
   auto it = levels.begin();
   PriceLevel& level = it->second;
 

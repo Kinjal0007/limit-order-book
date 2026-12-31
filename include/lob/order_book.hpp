@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "lob/price_level.hpp"
+#include "lob/trade_list.hpp"
 #include "lob/types.hpp"
 
 namespace lob {
@@ -33,7 +34,7 @@ enum class Status {
 // the resting order's price, in the order they happened.
 struct AddResult {
   Status status = Status::Accepted;
-  std::vector<Trade> trades;
+  TradeList trades;
 };
 
 class OrderBook {
