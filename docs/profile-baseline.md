@@ -70,3 +70,17 @@ Counting every `operator new` call in a steady-state run (200,000 operations aft
 The residual ~5% in the profile came from the trade vector returned by each operation. Each match allocated, and most matches trade only one or two times. `TradeList` stores the first four trades inline, so matches no longer allocate. The 30 remaining allocations most likely come from matches that produce more than four trades, which spill to a vector; this is an inference from the design, not separately measured.
 
 Paced, 100k ops/s, 5 runs, after the inline trade list: p50 208–209 ns, p90 332–334 ns, p99.9 5–28 µs in four runs (one run at about 8 ms). The median keeps improving; the tail is still noisy on this laptop.
+
+## Array of levels (#30)
+
+`OrderBook` now keeps each side's price levels in a `PriceArray`: one slot per tick in the configured range, with the best price cached. Finding a level is an index, not a tree walk. When the best level empties, the next best is found by scanning toward the worse prices, which is bounded by the range. The `std::map` version remains on `main` for comparison.
+
+Paced, 100k ops/s, seed 7, 5 runs, same machine state as the previous measurements:
+
+| Measure | Tree (`std::map`) | Array |
+|---|---|---|
+| p50 | 208–209 ns | 208–209 ns |
+| p90 | 332–334 ns | 290–292 ns |
+| p99.9 | 5–28 µs (one run ~8 ms) | 9–37 ms |
+
+The median is unchanged and p90 improves consistently. The p99.9 values are not comparable across the two batches because background load changed between them, so no tail win or loss is claimed. The array makes level access O(1); the scan cost on emptying the best level is bounded by the price range and was not separately measured.
